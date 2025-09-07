@@ -1,0 +1,99 @@
+/***************************************************************  
+ One task only can execute one SQL statement
+ CREATE OR REPLACE TASK <task_name>
+     WAREHOUSE = <warehouse_name>
+     SCHEDULE = <schedule>
+ [ WHEN <boolean_expr> ]
+ AS
+     <task_content>;
+ ALTER TASK <task_name> RESUME;
+ ALTER TASK <task_name> SUSPEND;
+
+ For <schedule> can use:
+ 1. '<n> MINUTE': execute for each n mintue(s)
+ 2. 'USING CRON * * * * * <timezone>'
+    The definition of * placeholder:
+    - minute (0-59)
+    - hour (0-23)
+    - day of month (1-31, or L)
+    - month (1-12, JAN-DEC)
+    - day of week (0-6, SUN-SAT, or L)
+    can use ',' if need multiple non-continuous values
+    eg. 0 8 1,15 * * UTC: every 1th and 15th at 8:00 AM
+
+    Eg.
+    1. USING CRON * * * * * UTC: every minute
+    2. USING CRON 0 6 * * * UTC: every day at 6:00 AM
+    3. USING CRON 0 9-17 * * SUN UTC: every hour starting at 9:00 AM to 5:00 PM on Sunday
+***************************************************************/
+
+CREATE OR REPLACE TRANSIENT DATABASE TASK_DB;
+
+// Prepare table
+CREATE OR REPLACE TABLE TASK_DB.PUBLIC.CUSTOMERS (
+    CUSTOMER_ID INT AUTOINCREMENT START = 1 INCREMENT = 1,
+    FIRST_NAME VARCHAR(40) DEFAULT 'JENNIFER',
+    CREATE_DATE DATE
+);
+
+// Create task
+CREATE OR REPLACE TASK TASK_DB.PUBLIC.CUSTOMER_INSERT
+    WAREHOUSE = COMPUTE_WH // Use serverless warehouse (maganed by Snlowflake) if don't specify
+    SCHEDULE = '1 MINUTE'
+AS
+    INSERT INTO TASK_DB.PUBLIC.CUSTOMERS(CREATE_DATE) VALUES(CURRENT_TIMESTAMP);
+
+// Show all tasks, the default status of the task is suspend
+SHOW TASKS;
+
+// Control the task
+ALTER TASK TASK_DB.PUBLIC.CUSTOMER_INSERT RESUME;
+ALTER TASK TASK_DB.PUBLIC.CUSTOMER_INSERT SUSPEND;
+
+SELECT * FROM TASK_DB.PUBLIC.CUSTOMERS;
+
+// Create task using cron
+CREATE OR REPLACE TASK TASK_DB.PUBLIC.CUSTOMER_INSERT
+    WAREHOUSE = COMPUTE_WH
+    SCHEDULE = 'USING CRON * * * * * UTC'
+AS
+    INSERT INTO TASK_DB.PUBLIC.CUSTOMERS(CREATE_DATE) VALUES(CURRENT_TIMESTAMP);
+
+// Control the task
+ALTER TASK TASK_DB.PUBLIC.CUSTOMER_INSERT RESUME;
+ALTER TASK TASK_DB.PUBLIC.CUSTOMER_INSERT SUSPEND;
+
+SELECT * FROM TASK_DB.PUBLIC.CUSTOMERS;
+
+// Create task with condition
+CREATE OR REPLACE TASK TASK_DB.PUBLIC.CUSTOMER_INSERT
+    WAREHOUSE = COMPUTE_WH
+    SCHEDULE = '1 MINUTE'
+    WHEN 1 = 2
+AS
+    INSERT INTO TASK_DB.PUBLIC.CUSTOMERS(FIRST_NAME, CREATE_DATE) VALUES('MIKE', CURRENT_TIMESTAMP);
+
+CREATE OR REPLACE TASK TASK_DB.PUBLIC.CUSTOMER_INSERT2
+    WAREHOUSE = COMPUTE_WH
+    SCHEDULE = '1 MINUTE'
+    WHEN 1 = 1
+AS
+    INSERT INTO TASK_DB.PUBLIC.CUSTOMERS(FIRST_NAME, CREATE_DATE) VALUES('DEBIKA', CURRENT_TIMESTAMP);
+
+// CUSTOMER_INSERT will run into error
+ALTER TASK TASK_DB.PUBLIC.CUSTOMER_INSERT RESUME;
+ALTER TASK TASK_DB.PUBLIC.CUSTOMER_INSERT2 RESUME;
+
+// Only DEBIKA will be inserted
+SELECT * FROM TASK_DB.PUBLIC.CUSTOMERS;
+
+ALTER TASK TASK_DB.PUBLIC.CUSTOMER_INSERT SUSPEND;
+ALTER TASK TASK_DB.PUBLIC.CUSTOMER_INSERT2 SUSPEND;
+
+// Note that we can't use function in WHEN
+CREATE OR REPLACE TASK TASK_DB.PUBLIC.CUSTOMER_INSERT
+    WAREHOUSE = COMPUTE_WH
+    SCHEDULE = '1 MINUTE'
+    WHEN CURRENT_DATE LIKE '%9-9%'
+AS
+    INSERT INTO TASK_DB.PUBLIC.CUSTOMERS(FIRST_NAME, CREATE_DATE) VALUES('MIKE', CURRENT_TIMESTAMP);

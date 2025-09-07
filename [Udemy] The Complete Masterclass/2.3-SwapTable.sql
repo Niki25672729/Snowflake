@@ -1,0 +1,54 @@
+/***************************************************************
+ When we want to move development table into production, we can use swapping tables
+ By swapping, only excahange the metadata
+ ALTER TABLE <table_name>
+ SWAP WITH <target_table_name>
+***************************************************************/
+
+// Set up dev table
+CREATE TRANSIENT SCHEMA DEMO_DB.PUBLIC_CLONE
+CLONE DEMO_DB.PUBLIC;
+
+// Modify dev table
+DELETE FROM DEMO_DB.PUBLIC_CLONE.EMPLOYEES WHERE ID < 10;
+SELECT * FROM DEMO_DB.PUBLIC_CLONE.EMPLOYEES;
+
+// Swap, need to be careful that table type also swap
+ALTER TABLE DEMO_DB.PUBLIC.EMPLOYEES
+SWAP WITH DEMO_DB.PUBLIC_CLONE.EMPLOYEES;
+
+// Varify result
+SELECT * FROM DEMO_DB.PUBLIC_CLONE.EMPLOYEES;
+SELECT * FROM DEMO_DB.PUBLIC.EMPLOYEES;
+
+
+
+//=========================================//
+// Exercise
+//=========================================//
+
+USE ROLE ACCOUNTADMIN;
+USE DATABASE EXERCISE_DB;
+USE WAREHOUSE COMPUTE_WH;
+ 
+CREATE OR REPLACE TABLE EXERCISE_DB.PUBLIC.SUPPLIER
+AS
+SELECT * FROM "SNOWFLAKE_SAMPLE_DATA"."TPCH_SF1"."SUPPLIER";
+
+CREATE TABLE EXERCISE_DB.PUBLIC.SUPPLIER_CLONE
+CLONE EXERCISE_DB.PUBLIC.SUPPLIER;
+
+SELECT * FROM SUPPLIER_CLONE;
+
+UPDATE SUPPLIER_CLONE
+SET S_PHONE='###';
+-- Query Id: 01bec7e5-0002-bf66-0002-acfa0009d686
+
+SELECT * FROM SUPPLIER_CLONE;
+
+CREATE TABLE SUPPLIER_CLONE_TIME_TRAVEL
+CLONE SUPPLIER_CLONE BEFORE (STATEMENT => '01bec7e5-0002-bf66-0002-acfa0009d686');
+
+SELECT * FROM SUPPLIER_CLONE_TIME_TRAVEL;
+
+DROP TABLE EXERCISE_DB.PUBLIC.SUPPLIER;
